@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>가온전선 실시간</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+  :root {
+    --bg: #0e1014; --panel: #161920; --line: #262a33; --text: #e8eaed; --muted: #8b919c;
+    --up: #f0464f; --down: #3d8bfd; --flat: #a0a6b0; --upbg: rgba(240,70,79,.12); --downbg: rgba(61,139,253,.12);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Pretendard Variable", Pretendard, -apple-system, system-ui, sans-serif; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 40px; }
+  .num { font-variant-numeric: tabular-nums; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .title { display: flex; align-items: baseline; gap: 10px; }
+  .title h1 { font-size: 22px; margin: 0; font-weight: 700; }
+  .title .code { color: var(--muted); font-size: 14px; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--flat); }
+  .dot.live { background: #2ecc71; box-shadow: 0 0 0 0 rgba(46,204,113,.6); animation: pulse 1.6s infinite; }
+  .dot.err { background: #f39c12; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(46,204,113,0); } 100% { box-shadow: 0 0 0 0 rgba(46,204,113,0); } }
+
+  .hero { display: flex; align-items: flex-end; gap: 16px; margin: 18px 0 6px; flex-wrap: wrap; }
+  .price { font-size: 48px; font-weight: 800; line-height: 1; letter-spacing: -1px; padding: 2px 6px; margin-left: -6px; border-radius: 6px; transition: background .6s; }
+  .price.flash-up { background: var(--upbg); transition: none; }
+  .price.flash-down { background: var(--downbg); transition: none; }
+  .chg { font-size: 18px; font-weight: 600; padding-bottom: 4px; }
+  .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--flat); }
+  .meta { color: var(--muted); font-size: 13px; padding-bottom: 6px; }
+
+  .range { margin: 14px 0 18px; }
+  .range .bar { position: relative; height: 6px; background: var(--line); border-radius: 3px; }
+  .range .fill { position: absolute; top: 0; height: 100%; background: linear-gradient(90deg, var(--down), var(--up)); border-radius: 3px; opacity: .55; }
+  .range .mark { position: absolute; top: -5px; width: 2px; height: 16px; background: var(--text); }
+  .range .labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .panel h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+  .tabs button.on { color: var(--text); border-color: var(--muted); }
+  #chart { width: 100%; height: 380px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 16px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .kpi .k { font-size: 12px; color: var(--muted); }
+  .kpi .v { font-size: 17px; font-weight: 700; margin-top: 4px; }
+
+  table.book { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.book td { padding: 3px 6px; position: relative; }
+  table.book td.q { width: 38%; }
+  table.book td.p { text-align: center; font-weight: 600; width: 24%; }
+  table.book .ask td.q:first-child { text-align: right; }
+  table.book .bid td.q:last-child { text-align: left; }
+  table.book .barw { position: absolute; top: 3px; bottom: 3px; opacity: .22; border-radius: 2px; }
+  table.book .ask .barw { right: 4px; background: var(--down); }
+  table.book .bid .barw { left: 4px; background: var(--up); }
+  table.book tr.ask td.p { background: rgba(61,139,253,.06); }
+  table.book tr.bid td.p { background: rgba(240,70,79,.06); }
+  table.book tr.cur td.p { outline: 1px solid var(--text); outline-offset: -1px; }
+  table.book .lbl { position: relative; }
+  .booksum { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  .err { color: #f39c12; font-size: 13px; margin-top: 10px; white-space: pre-wrap; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 22px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="title"><h1 id="name">가온전선</h1><span class="code num" id="code">000500 · 코스피</span></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">연결 중…</span></div>
+  </header>
+
+  <div class="hero">
+    <div class="price num" id="price">—</div>
+    <div class="chg num" id="chg"></div>
+    <div class="meta num" id="updated"></div>
+  </div>
+
+  <div class="range" id="range" hidden>
+    <div class="bar"><div class="fill" id="rangeFill"></div><div class="mark" id="rangeMark"></div></div>
+    <div class="labels num"><span id="rLow"></span><span>오늘 저가 · 고가</span><span id="rHigh"></span></div>
+  </div>
+
+  <div class="grid">
+    <section class="panel">
+      <h2><span id="chartTitle">오늘 1분봉</span>
+        <span class="tabs"><button data-v="intraday" class="on">분봉</button><button data-v="daily">일봉</button></span>
+      </h2>
+      <div id="chart"></div>
+    </section>
+    <section class="panel">
+      <h2><span>10단계 호가</span><span class="num" id="bookTime"></span></h2>
+      <table class="book num" id="book"></table>
+      <div class="booksum num"><span id="totAsk"></span><span id="totBid"></span></div>
+    </section>
+  </div>
+
+  <div class="kpis num" id="kpis"></div>
+  <div class="err" id="err"></div>
+
+  <footer>
+    시세 출처: 한국투자증권 Open API (KRX 시장). 장중 3초, 장외 60초마다 갱신합니다. 투자 판단의 근거로 쓰기 전에 증권사 HTS/MTS 시세와 대조하세요.
+  </footer>
+</div>
+
+<script>
+const CODE = new URLSearchParams(location.search).get("code") || "000500";
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 0) => n == null || isNaN(n) ? "—" : n.toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const signCls = (s, chg) => (s === "1" || s === "2" || chg > 0) ? "up" : (s === "4" || s === "5" || chg < 0) ? "down" : "flat";
+const arrow = (s) => ({ "1": "↑", "2": "▲", "3": "", "4": "↓", "5": "▼" })[s] ?? "";
+const won = (n) => {
+  if (n == null) return "—";
+  if (n >= 1e12) return fmt(n / 1e12, 2) + "조";
+  if (n >= 1e8) return fmt(n / 1e8, 0) + "억";
+  return fmt(n);
+};
+
+// KST 장 운영 여부 (평일 09:00–15:30, 동시호가 앞뒤 여유 포함)
+function marketState() {
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const dow = k.getUTCDay(), hm = k.getUTCHours() * 100 + k.getUTCMinutes();
+  if (dow === 0 || dow === 6) return "closed";
+  if (hm >= 830 && hm < 900) return "pre";
+  if (hm >= 900 && hm <= 1530) return "open";
+  if (hm > 1530 && hm < 1545) return "post";
+  return "closed";
+}
+
+async function getJSON(path) {
+  const r = await fetch(`${path}?code=${CODE}`, { cache: "no-store" });
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+// ── 차트 ─────────────────────────────────────────────
+const css = getComputedStyle(document.documentElement);
+const C = (v) => css.getPropertyValue(v).trim();
+const chart = LightweightCharts.createChart($("chart"), {
+  autoSize: true,
+  layout: { background: { color: "transparent" }, textColor: C("--muted"), fontFamily: "Pretendard Variable, sans-serif" },
+  grid: { vertLines: { color: "#1e222a" }, horzLines: { color: "#1e222a" } },
+  rightPriceScale: { borderColor: C("--line") },
+  timeScale: { borderColor: C("--line"), timeVisible: true, secondsVisible: false },
+  crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+  localization: { priceFormatter: (p) => fmt(p), locale: "ko-KR" },
+});
+const candle = chart.addCandlestickSeries({
+  upColor: C("--up"), downColor: C("--down"), borderUpColor: C("--up"), borderDownColor: C("--down"),
+  wickUpColor: C("--up"), wickDownColor: C("--down"),
+});
+const vol = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
+chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+candle.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.25 } });
+let baseLine = null;
+
+// 분봉 시각을 "KST 벽시계 = UTC" 로 넣어 축이 한국 시간으로 보이게 함
+const tsOf = (date, hms) => Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6, 8), +hms.slice(0, 2), +hms.slice(2, 4)) / 1000;
+
+let view = "intraday", intraday = null, lastQuote = null;
+
+function drawIntraday() {
+  if (!intraday) return;
+  const data = intraday.bars.map((b) => ({ time: tsOf(intraday.date, b.t), open: b.o, high: b.h, low: b.l, close: b.c }));
+  candle.setData(data);
+  vol.setData(intraday.bars.map((b) => ({ time: tsOf(intraday.date, b.t), value: b.v, color: b.c >= b.o ? "rgba(240,70,79,.35)" : "rgba(61,139,253,.35)" })));
+  if (baseLine) candle.removePriceLine(baseLine), baseLine = null;
+  if (lastQuote?.base) baseLine = candle.createPriceLine({ price: lastQuote.base, color: "#6b717c", lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: "전일" });
+  chart.applyOptions({ timeScale: { timeVisible: true } });
+  chart.timeScale().fitContent();
+  const d = intraday.date;
+  $("chartTitle").textContent = d ? `${d.slice(4, 6)}/${d.slice(6)} 1분봉` : "1분봉";
+}
+
+async function drawDaily() {
+  const j = await getJSON("/api/daily");
+  if (j.name) $("name").textContent = j.name;
+  const toT = (d) => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}`;
+  candle.setData(j.bars.map((b) => ({ time: toT(b.d), open: b.o, high: b.h, low: b.l, close: b.c })));
+  vol.setData(j.bars.map((b) => ({ time: toT(b.d), value: b.v, color: b.c >= b.o ? "rgba(240,70,79,.35)" : "rgba(61,139,253,.35)" })));
+  if (baseLine) candle.removePriceLine(baseLine), baseLine = null;
+  chart.applyOptions({ timeScale: { timeVisible: false } });
+  chart.timeScale().fitContent();
+  $("chartTitle").textContent = `일봉 (최근 ${j.bars.length}거래일)`;
+}
+
+document.querySelectorAll(".tabs button").forEach((b) => b.onclick = async () => {
+  document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("on", x === b));
+  view = b.dataset.v;
+  try { view === "daily" ? await drawDaily() : drawIntraday(); } catch (e) { showErr(e); }
+});
+
+// 실시간 현재가를 마지막 분봉에 반영
+function patchLastBar(q) {
+  if (view !== "intraday" || !intraday?.bars.length || marketState() !== "open") return;
+  const k = new Date(Date.now() + 9 * 3600e3);
+  const hms = String(k.getUTCHours()).padStart(2, "0") + String(k.getUTCMinutes()).padStart(2, "0") + "00";
+  const last = intraday.bars[intraday.bars.length - 1];
+  let bar = last;
+  if (hms > last.t) { bar = { t: hms, o: q.price, h: q.price, l: q.price, c: q.price, v: 0 }; intraday.bars.push(bar); }
+  bar.c = q.price; bar.h = Math.max(bar.h, q.price); bar.l = Math.min(bar.l, q.price);
+  candle.update({ time: tsOf(intraday.date, bar.t), open: bar.o, high: bar.h, low: bar.l, close: bar.c });
+}
+
+// ── 화면 갱신 ────────────────────────────────────────
+function renderQuote(q) {
+  const cls = signCls(q.sign, q.change);
+  const p = $("price");
+  if (lastQuote && q.price !== lastQuote.price) {
+    p.classList.remove("flash-up", "flash-down"); void p.offsetWidth;
+    p.classList.add(q.price > lastQuote.price ? "flash-up" : "flash-down");
+    setTimeout(() => p.classList.remove("flash-up", "flash-down"), 400);
+  }
+  p.textContent = fmt(q.price);
+  p.classList.remove("up", "down", "flat");
+  p.classList.add(cls);
+  $("chg").className = `chg num ${cls}`;
+  $("chg").textContent = `${arrow(q.sign)} ${fmt(Math.abs(q.change))} (${q.changeRate > 0 ? "+" : ""}${fmt(q.changeRate, 2)}%)`;
+  $("code").textContent = `${q.code} · ${q.market || "KRX"}${q.sector ? " · " + q.sector : ""}${q.halted ? " · 거래정지" : ""}`;
+  document.title = `${fmt(q.price)} ${q.changeRate > 0 ? "+" : ""}${fmt(q.changeRate, 2)}% · 가온전선`;
+
+  // 당일 범위 바
+  if (q.high && q.low && q.high > q.low) {
+    $("range").hidden = false;
+    const lo = q.lowerLimit ?? q.low, hi = q.upperLimit ?? q.high, span = hi - lo;
+    $("rangeFill").style.left = ((q.low - lo) / span * 100) + "%";
+    $("rangeFill").style.width = ((q.high - q.low) / span * 100) + "%";
+    $("rangeMark").style.left = `calc(${(q.price - lo) / span * 100}% - 1px)`;
+    $("rLow").textContent = `${fmt(q.low)} (하한 ${fmt(q.lowerLimit)})`;
+    $("rHigh").textContent = `(상한 ${fmt(q.upperLimit)}) ${fmt(q.high)}`;
+  }
+
+  // KPI
+  const kp = [
+    ["시가", fmt(q.open)], ["고가", fmt(q.high)], ["저가", fmt(q.low)], ["전일 종가", fmt(q.base)],
+    ["거래량", fmt(q.volume)], ["거래대금", won(q.tradeValue)], ["전일비 거래량", q.volumeVsPrevDay == null ? "—" : fmt(q.volumeVsPrevDay, 1) + "%"],
+    ["시가총액", q.marketCap == null ? "—" : won(q.marketCap * 1e8)], ["PER", fmt(q.per, 2)], ["PBR", fmt(q.pbr, 2)],
+    ["외국인 소진율", q.foreignRatio == null ? "—" : fmt(q.foreignRatio, 2) + "%"], ["외국인 순매수", fmt(q.foreignNetBuy)],
+    ["프로그램 순매수", fmt(q.programNetBuy)], ["250일 최고", fmt(q.high250)], ["250일 최저", fmt(q.low250)],
+  ];
+  $("kpis").innerHTML = kp.map(([k, v]) => `<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+
+  // 호가
+  const b = q.book, maxQ = Math.max(1, ...b.asks.map((x) => x.qty || 0), ...b.bids.map((x) => x.qty || 0));
+  const row = (side, x) => {
+    const w = ((x.qty || 0) / maxQ * 100).toFixed(1);
+    const cur = x.price === q.price ? " cur" : "";
+    const pc = signCls(null, (x.price ?? 0) - (q.base ?? 0));
+    return side === "ask"
+      ? `<tr class="ask${cur}"><td class="q"><span class="barw" style="width:${w}%"></span><span class="lbl">${fmt(x.qty)}</span></td><td class="p ${pc}">${fmt(x.price)}</td><td class="q"></td></tr>`
+      : `<tr class="bid${cur}"><td class="q"></td><td class="p ${pc}">${fmt(x.price)}</td><td class="q"><span class="barw" style="width:${w}%"></span><span class="lbl">${fmt(x.qty)}</span></td></tr>`;
+  };
+  $("book").innerHTML = [...b.asks].reverse().map((x) => row("ask", x)).join("") + b.bids.map((x) => row("bid", x)).join("");
+  $("totAsk").textContent = `매도잔량 ${fmt(b.totalAsk)}`;
+  $("totBid").textContent = `매수잔량 ${fmt(b.totalBid)}`;
+  if (b.time) $("bookTime").textContent = `${b.time.slice(0, 2)}:${b.time.slice(2, 4)}:${b.time.slice(4, 6)}`;
+
+  const now = new Date();
+  $("updated").textContent = `${now.toLocaleTimeString("ko-KR", { hour12: false, timeZone: "Asia/Seoul" })} 갱신`;
+  patchLastBar(q);
+  lastQuote = q;
+}
+
+function setStatus(ok) {
+  const s = marketState();
+  $("dot").className = "dot " + (!ok ? "err" : s === "open" ? "live" : "");
+  $("statusText").textContent = !ok ? "연결 오류 — 재시도 중" : { open: "장중 · 실시간", pre: "장 시작 전", post: "장 마감 직후", closed: "장 마감" }[s];
+}
+function showErr(e) { $("err").textContent = e ? `⚠ ${e.message || e}` : ""; }
+
+// ── 폴링 루프 ────────────────────────────────────────
+let qTimer, iTimer;
+async function pollQuote() {
+  clearTimeout(qTimer);
+  try { renderQuote(await getJSON("/api/quote")); setStatus(true); showErr(null); }
+  catch (e) { setStatus(false); showErr(e); }
+  const s = marketState();
+  qTimer = setTimeout(pollQuote, document.hidden ? 60e3 : (s === "open" || s === "pre" || s === "post") ? 3e3 : 60e3);
+}
+async function pollIntraday() {
+  clearTimeout(iTimer);
+  try { intraday = await getJSON("/api/intraday"); if (view === "intraday") drawIntraday(); }
+  catch (e) { showErr(e); }
+  iTimer = setTimeout(pollIntraday, marketState() === "open" && !document.hidden ? 30e3 : 300e3);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollQuote(); pollIntraday(); } });
+
+pollQuote().then(pollIntraday);
+getJSON("/api/daily").then((j) => { if (j.name) $("name").textContent = j.name; }).catch(() => {});
+</script>
+</body>
+</html>
